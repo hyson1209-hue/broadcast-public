@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIDEO ANALYSIS PIPELINE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #111210;
+    --panel: #1a1b18;
+    --panel-edge: #26271f;
+    --line: #2e2f28;
+    --txt: #e8e6df;
+    --dim: #8a887d;
+    --faint: #55544b;
+    --amber: #ffb000;
+    --amber-dim: #7a5500;
+    --green: #4ade80;
+    --red: #f87171;
+    --blue: #60a5fa;
+    --cyan: #22d3ee;
+    --magenta: #e879f9;
+    --mono: "IBM Plex Mono", monospace;
+    --sans: "IBM Plex Sans KR", sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--txt);
+    font-family: var(--sans);
+    min-height: 100vh;
+    background-image:
+      repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,.18) 2px 4px),
+      radial-gradient(ellipse 90% 60% at 50% -10%, #1d1e16 0%, var(--bg) 70%);
+  }
+
+  .wrap { max-width: 880px; margin: 0 auto; padding: 48px 24px 96px; }
+
+  /* ── header ─────────────────────────────── */
+  header {
+    display: flex; align-items: baseline; justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 20px; margin-bottom: 36px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 14px; }
+  .rec {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 12px var(--amber);
+    align-self: center;
+    animation: blink 2.4s ease-in-out infinite;
+  }
+  @keyframes blink { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+  h1 {
+    font-family: var(--mono);
+    font-size: 17px; font-weight: 600; letter-spacing: .22em;
+    color: var(--txt);
+  }
+  h1 small { color: var(--faint); font-weight: 400; letter-spacing: .1em; }
+  .tc {
+    font-family: var(--mono); font-size: 12px; color: var(--faint);
+    letter-spacing: .12em;
+  }
+
+  /* ── section labels ─────────────────────── */
+  .sec-label {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .28em;
+    color: var(--dim); margin: 36px 0 12px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .sec-label::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+  /* ── upload deck ────────────────────────── */
+  .deck {
+    border: 1px dashed var(--faint);
+    background: linear-gradient(180deg, var(--panel) 0%, #16170f 100%);
+    padding: 44px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    position: relative;
+  }
+  .deck:hover, .deck.dragover { border-color: var(--amber); }
+  .deck.dragover { background: #1f2014; }
+  .deck .big { font-size: 17px; font-weight: 500; margin-bottom: 8px; }
+  .deck .hint { font-size: 13px; color: var(--dim); }
+  .deck .filename {
+    font-family: var(--mono); font-size: 14px; color: var(--amber);
+    margin-bottom: 6px; word-break: break-all;
+  }
+  .deck input { display: none; }
+
+  .controls { display: flex; gap: 12px; margin-top: 16px; }
+  button.cfg {
+    font-family: var(--mono); font-size: 13px; letter-spacing: .15em;
+    color: var(--dim);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 0 22px;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+  }
+  button.cfg:hover { color: var(--amber); border-color: var(--amber-dim); }
+
+  /* ── settings modal ─────────────────────── */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(0,0,0,.72);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .modal-backdrop[hidden] { display: none; }
+  .modal {
+    width: 100%; max-width: 760px; max-height: 86vh;
+    background: var(--bg);
+    border: 1px solid var(--panel-edge);
+    box-shadow: 0 0 60px rgba(0,0,0,.8);
+    display: flex; flex-direction: column;
+  }
+  .modal-head {
+    font-family: var(--mono); font-size: 13px; letter-spacing: .25em;
+    color: var(--amber);
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .modal-head button {
+    font-family: var(--mono); font-size: 14px;
+    color: var(--dim); background: none; border: none; cursor: pointer;
+  }
+  .modal-head button:hover { color: var(--txt); }
+  .modal-body { overflow-y: auto; padding: 6px 20px 20px; }
+  .modal-body .grp {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .22em;
+    color: var(--dim); margin: 20px 0 10px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .modal-body .grp::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .opts {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+  }
+  .opts label { background: var(--panel); padding: 12px 14px; display: block; }
+  .opts .k {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .14em;
+    color: var(--dim); display: block; margin-bottom: 7px;
+  }
+  .opts input, .opts select {
+    width: 100%;
+    font-family: var(--mono); font-size: 14px;
+    color: var(--amber);
+    background: #0c0d0a;
+    border: 1px solid var(--line);
+    padding: 7px 10px;
+    outline: none;
+  }
+  .opts input:focus, .opts select:focus { border-color: var(--amber); }
+  .modal-foot {
+    padding: 14px 20px;
+    border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; gap: 12px;
+  }
+  .modal-foot button {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .18em;
+    padding: 10px 22px; cursor: pointer;
+  }
+  #cfgReset { color: var(--dim); background: none; border: 1px solid var(--line); }
+  #cfgReset:hover { color: var(--txt); }
+  #cfgSave { color: #181400; background: var(--amber); border: none; font-weight: 600; }
+  #cfgSave:hover { filter: brightness(1.12); }
+
+  /* ── overall progress bar ───────────────── */
+  .gprog {
+    position: relative; height: 20px;
+    background: #0c0d0a;
+    border: 1px solid var(--line);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .gprog-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--amber-dim), var(--amber));
+    transition: width .5s ease;
+  }
+  .gprog-txt {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    font-family: var(--mono); font-size: 10px; letter-spacing: .2em;
+    color: var(--txt);
+    text-shadow: 0 0 4px #000;
+  }
+  button.run {
+    flex: 1;
+    font-family: var(--mono); font-size: 14px; font-weight: 600;
+    letter-spacing: .3em; text-indent: .3em;
+    background: var(--amber); color: #181400;
+    border: none; padding: 15px;
+    cursor: pointer;
+    transition: filter .15s;
+  }
+  button.run:hover:not(:disabled) { filter: brightness(1.12); }
+  button.run:disabled { background: var(--panel-edge); color: var(--faint); cursor: not-allowed; }
+
+  /* ── pipeline steps ─────────────────────── */
+  .steps { border: 1px solid var(--line); background: var(--panel); }
+  .step {
+    display: grid;
+    grid-template-columns: 64px 1fr auto;
+    align-items: center;
+    padding: 15px 20px;
+    border-bottom: 1px solid var(--line);
+    gap: 16px;
+  }
+  .step:last-child { border-bottom: none; }
+  .step .no {
+    font-family: var(--mono); font-size: 12px; color: var(--faint);
+    letter-spacing: .1em;
+  }
+  .step .name { font-size: 15px; font-weight: 400; color: var(--dim); }
+  .step .msg { font-size: 12px; color: var(--faint); margin-top: 3px; }
+  .step .state {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .2em;
+    color: var(--faint);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .lamp {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--faint); flex-shrink: 0;
+  }
+
+  .step.running .name { color: var(--txt); }
+  .step.running .state { color: var(--amber); }
+  .step.running .lamp {
+    background: var(--amber); box-shadow: 0 0 10px var(--amber);
+    animation: blink .9s ease-in-out infinite;
+  }
+  .step.done .name { color: var(--txt); }
+  .step.done .state { color: var(--green); }
+  .step.done .lamp { background: var(--green); box-shadow: 0 0 8px rgba(74,222,128,.5); }
+  .step.error .state { color: var(--red); }
+  .step.error .lamp { background: var(--red); box-shadow: 0 0 8px rgba(248,113,113,.6); }
+  .step.error .msg { color: var(--red); }
+  .step.not_implemented { opacity: .45; }
+  .step.not_implemented .name { text-decoration: line-through; text-decoration-color: var(--faint); }
+
+  /* ── preview panels ─────────────────────── */
+  .panels:empty::after {
+    content: "단계가 완료되면 결과가 여기에 표시됩니다";
+    font-size: 13px; color: var(--faint);
+  }
+  .panel { border: 1px solid var(--line); background: var(--panel); margin-bottom: 14px; }
+  .panel-head {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .2em;
+    color: var(--dim);
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between;
+  }
+  .panel-head .cnt { color: var(--faint); }
+  .panel-body { max-height: 320px; overflow-y: auto; }
+  .panel-body.pad { padding: 16px; }
+  .panel-body::-webkit-scrollbar { width: 8px; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--line); }
+  .panel-body::-webkit-scrollbar-track { background: transparent; }
+  .cue {
+    display: grid; grid-template-columns: 200px 1fr; gap: 14px;
+    padding: 8px 16px;
+    border-bottom: 1px dashed #20211b;
+    font-size: 14px;
+  }
+  .cue:last-child { border-bottom: none; }
+  .cue .t { font-family: var(--mono); font-size: 11px; color: var(--amber-dim); padding-top: 2px; }
+  .cue.chg { border-left: 2px solid var(--amber); background: rgba(255,176,0,.04); }
+  .cue .was { font-size: 12px; color: var(--faint); text-decoration: line-through; margin-top: 3px; }
+  .scene-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    padding: 14px 16px;
+  }
+  figure.scene {
+    margin: 0; border: 1px solid var(--line); background: #141510;
+    transition: border-color .15s, box-shadow .15s;
+    cursor: pointer;
+    user-select: none;
+  }
+  figure.scene.tally {
+    border-color: var(--red);
+    box-shadow: 0 0 12px rgba(248,113,113,.55);
+  }
+  figure.scene.tally .sn { color: var(--red); }
+  figure.scene img { width: 100%; display: block; aspect-ratio: 16/9; object-fit: cover; }
+  figure.scene figcaption {
+    font-family: var(--mono); font-size: 10px;
+    color: var(--dim);
+    padding: 7px 10px;
+    display: flex; justify-content: space-between; gap: 8px;
+  }
+  figure.scene .sn { color: var(--amber); }
+  .ana {
+    display: grid; grid-template-columns: 150px 1fr; gap: 14px;
+    padding: 13px 16px;
+    border-bottom: 1px dashed #20211b;
+  }
+  .ana:last-child { border-bottom: none; }
+  .ana img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border: 1px solid var(--line); }
+  .ana-head {
+    font-family: var(--mono); font-size: 10px; color: var(--dim);
+    display: flex; gap: 12px; align-items: baseline; margin-bottom: 5px;
+  }
+  .ana-head .sn { color: var(--amber); }
+  .ana-head .mood { margin-left: auto; color: var(--green); }
+  .ana-sum { font-size: 14px; margin-bottom: 4px; }
+  .ana-desc { font-size: 12px; color: var(--dim); margin-bottom: 7px; }
+  .kw { display: flex; flex-wrap: wrap; gap: 5px; }
+  .kw span {
+    font-size: 11px; color: var(--dim);
+    border: 1px solid var(--line); padding: 2px 8px;
+  }
+  .meta-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    padding: 6px 0;
+  }
+  .meta-cell { padding: 12px 16px; }
+  .meta-cell .k {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .2em;
+    color: var(--faint); margin-bottom: 5px;
+  }
+  .meta-cell .v { font-family: var(--mono); font-size: 14px; color: var(--txt); }
+  .meta-json {
+    margin: 0;
+    font-family: var(--mono); font-size: 11px; line-height: 1.55;
+    color: var(--dim);
+    background: #0c0d0a;
+    border-top: 1px solid var(--line);
+    padding: 14px 16px;
+    max-height: 300px; overflow: auto;
+    white-space: pre;
+  }
+  .meta-json::-webkit-scrollbar { width: 8px; height: 8px; }
+  .meta-json::-webkit-scrollbar-thumb { background: var(--line); }
+  .sm-video {
+    width: 100%; display: block;
+    background: #000;
+    border: 1px solid var(--line);
+    margin-top: 14px;
+  }
+  .sm-bar {
+    position: relative; height: 16px;
+    background: #0c0d0a;
+    border: 1px solid var(--line);
+    border-top: none;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .sm-bar-hint {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .12em;
+    color: var(--faint);
+    margin-top: 6px;
+    display: flex; justify-content: space-between;
+  }
+  .sm-sub {
+    font-size: 13px; color: var(--txt);
+    border-left: 2px solid var(--amber-dim);
+    padding: 8px 12px; background: #15160f;
+  }
+
+  /* ── timeline scrubber ──────────────────── */
+  .tl-wrap { padding: 16px; }
+  .tl-wrap video { width: 100%; display: block; background: #000; border: 1px solid var(--line); }
+  .tl-readout {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .12em;
+    color: var(--amber);
+    display: flex; justify-content: space-between;
+    margin: 10px 0 6px;
+  }
+  .tl-readout .hint { color: var(--faint); letter-spacing: .05em; }
+  .timeline {
+    position: relative; height: 56px;
+    background: #0c0d0a;
+    background-image: repeating-linear-gradient(180deg, transparent 0 13px, #1d1e18 13px 14px);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    overflow: hidden;
+  }
+  /* 4레인: 블랙 / 프리즈 / 무음 / 클리핑 */
+  .tl-black   { position: absolute; top: 0;    height: 25%; background: var(--red);     opacity: .85; }
+  .tl-freeze  { position: absolute; top: 25%;  height: 25%; background: var(--cyan);    opacity: .85; }
+  .tl-silence { position: absolute; top: 50%;  height: 25%; background: var(--blue);    opacity: .85; }
+  .tl-clip    { position: absolute; top: 75%;  height: 25%; background: var(--magenta); opacity: .85; }
+  .tl-head {
+    position: absolute; top: 0; bottom: 0;
+    width: 2px;
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+    pointer-events: none;
+  }
+  .tl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .tl-chips .none { font-size: 12px; color: var(--faint); }
+  .tl-chips button {
+    font-family: var(--mono); font-size: 11px;
+    color: var(--red);
+    background: rgba(248,113,113,.08);
+    border: 1px solid rgba(248,113,113,.35);
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  .tl-chips button:hover { background: rgba(248,113,113,.18); }
+  .tl-chips button.sil {
+    color: var(--blue);
+    background: rgba(96,165,250,.08);
+    border-color: rgba(96,165,250,.35);
+  }
+  .tl-chips button.sil:hover { background: rgba(96,165,250,.18); }
+  .tl-chips button.frz {
+    color: var(--cyan);
+    background: rgba(34,211,238,.08);
+    border-color: rgba(34,211,238,.35);
+  }
+  .tl-chips button.frz:hover { background: rgba(34,211,238,.18); }
+  .tl-chips button.clip {
+    color: var(--magenta);
+    background: rgba(232,121,249,.08);
+    border-color: rgba(232,121,249,.35);
+  }
+  .tl-chips button.clip:hover { background: rgba(232,121,249,.18); }
+  .tl-toggles { display: flex; gap: 6px; align-items: center; }
+  .tl-toggles .hint { font-family: var(--mono); font-size: 10px; color: var(--faint); letter-spacing: .1em; margin-right: 4px; }
+  .tl-toggles button {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
+    background: none;
+    border: 1px solid var(--line);
+    padding: 3px 9px;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  .tl-toggles button[data-type="black"] { color: var(--red); }
+  .tl-toggles button[data-type="freeze"] { color: var(--cyan); }
+  .tl-toggles button[data-type="silence"] { color: var(--blue); }
+  .tl-toggles button[data-type="clip"] { color: var(--magenta); }
+  .tl-toggles button:not(.on) { opacity: .3; text-decoration: line-through; }
+  .tl-wrap.hide-black .tl-black,     .tl-wrap.hide-black .tl-chips .blk    { display: none; }
+  .tl-wrap.hide-freeze .tl-freeze,   .tl-wrap.hide-freeze .tl-chips .frz   { display: none; }
+  .tl-wrap.hide-silence .tl-silence, .tl-wrap.hide-silence .tl-chips .sil  { display: none; }
+  .tl-wrap.hide-clip .tl-clip,       .tl-wrap.hide-clip .tl-chips .clip    { display: none; }
+  audio { width: 100%; display: block; }
+
+  /* ── outputs ────────────────────────────── */
+  .outputs { display: flex; flex-wrap: wrap; gap: 12px; }
+  .outputs:empty::after {
+    content: "완료된 결과물이 여기에 표시됩니다";
+    font-size: 13px; color: var(--faint);
+  }
+  a.chip {
+    font-family: var(--mono); font-size: 13px;
+    color: var(--amber); text-decoration: none;
+    border: 1px solid var(--amber-dim);
+    background: #1c1808;
+    padding: 11px 18px;
+    display: inline-flex; align-items: center; gap: 10px;
+    transition: border-color .15s, background .15s;
+  }
+  a.chip:hover { border-color: var(--amber); background: #241e08; }
+  a.chip .dl { font-size: 11px; color: var(--dim); }
+
+  .statusline {
+    margin-top: 28px;
+    font-family: var(--mono); font-size: 12px; letter-spacing: .15em;
+    color: var(--dim);
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    display: flex; justify-content: space-between;
+  }
+  .statusline .right { color: var(--faint); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="rec"></div>
+      <h1>VIDEO ANALYSIS <small>/ PIPELINE</small></h1>
+    </div>
+    <div class="tc" id="clock">00:00:00:00</div>
+  </header>
+
+  <div class="sec-label">INPUT</div>
+  <div class="deck" id="deck">
+    <input type="file" id="file" accept="video/*">
+    <div id="deckEmpty">
+      <div class="big">영상 파일을 끌어다 놓거나 클릭하여 선택</div>
+      <div class="hint">파일 1개 · mp4 / mov / mkv 등</div>
+    </div>
+    <div id="deckFile" style="display:none">
+      <div class="filename" id="fname"></div>
+      <div class="hint" id="fsize"></div>
+    </div>
+  </div>
+  <div class="controls">
+    <button class="run" id="run" disabled>START ANALYSIS</button>
+    <button class="cfg" id="cfgBtn">⚙ SETTINGS</button>
+  </div>
+
+  <div class="sec-label">PIPELINE</div>
+  <div class="gprog">
+    <div class="gprog-fill" id="gpfill"></div>
+    <div class="gprog-txt" id="gptxt">0%</div>
+  </div>
+  <div class="steps" id="steps"></div>
+
+  <div class="sec-label">MONITOR</div>
+  <div class="panels" id="panels"></div>
+
+  <div class="sec-label">OUTPUT</div>
+  <div class="outputs" id="outputs"></div>
+
+  <div class="statusline">
+    <span id="jobline">대기 중 — 파일을 선택하세요</span>
+    <span class="right" id="jobid"></span>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="sceneModal" hidden>
+  <div class="modal" style="max-width:620px">
+    <div class="modal-head">
+      <span id="smTitle">SCENE</span>
+      <button id="smClose">✕ CLOSE</button>
+    </div>
+    <div class="modal-body" id="smBody"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="cfgModal" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <span>PIPELINE SETTINGS</span>
+      <button id="cfgClose">✕ CLOSE</button>
+    </div>
+    <div class="modal-body" id="cfgBody"></div>
+    <div class="modal-foot">
+      <button id="cfgReset">기본값 복원</button>
+      <button id="cfgSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STEP_DEFS = [
+  ["audio",      "오디오 추출"],
+  ["transcribe", "Whisper 자막"],
+  ["correct",    "GPT 자막 교정"],
+  ["scenes",     "장면 감지"],
+  ["analyze",    "장면별 GPT 분석"],
+  ["metadata",   "메타데이터 통합"],
+];
+const STATE_LABEL = {
+  pending: "STANDBY", running: "RUNNING", done: "DONE",
+  error: "ERROR", not_implemented: "미구현",
+};
+
+const $ = id => document.getElementById(id);
+let selectedFile = null;
+let pollTimer = null;
+
+/* ── 단계별 설정 (localStorage에 저장) ──── */
+const SETTING_GROUPS = [
+  { group: "② WHISPER 자막", fields: [
+    { key: "whisper_model", label: "모델 크기", type: "select",
+      options: ["tiny", "base", "small", "medium", "large-v3"], def: "small",
+      hint: "클수록 정확하지만 느림. 최초 사용 시 다운로드 발생" },
+  ]},
+  { group: "③ GPT 자막 교정", fields: [
+    { key: "correct_model", label: "교정 모델", type: "select",
+      options: ["gpt-4o-mini", "gpt-4o"], def: "gpt-4o-mini" },
+    { key: "correct_batch", label: "배치 크기 (줄)", type: "number",
+      def: 50, step: 10, min: 10, max: 200, hint: "한 번의 요청으로 교정할 자막 줄 수" },
+  ]},
+  { group: "④ 장면 / 블랙 / 무음 감지", fields: [
+    { key: "scene_threshold", label: "장면 전환 임계값", type: "number",
+      def: 27, step: 1, min: 1, max: 100, hint: "낮을수록 더 잘게 장면 분할" },
+    { key: "black_threshold", label: "블랙 임계값 (0–1)", type: "number",
+      def: 0.10, step: 0.01, min: 0, max: 1, hint: "낮출수록 더 어두워야 블랙 판정" },
+    { key: "black_min_duration", label: "블랙 최소 지속 (초)", type: "number",
+      def: 0.1, step: 0.1, min: 0 },
+    { key: "silence_db", label: "무음 임계값 (dB)", type: "number",
+      def: -35, step: 1, max: 0, hint: "낮출수록(-50 등) 더 조용해야 무음 판정" },
+    { key: "silence_min_duration", label: "무음 최소 지속 (초)", type: "number",
+      def: 0.5, step: 0.1, min: 0 },
+    { key: "clip_db", label: "클리핑 임계값 (dBFS)", type: "number",
+      def: -0.5, step: 0.1, max: 0, hint: "이 피크 레벨 이상이면 클리핑으로 판정 (0에 가까울수록 엄격)" },
+    { key: "freeze_min_duration", label: "프리즈 최소 지속 (초)", type: "number",
+      def: 0.5, step: 0.1, min: 0.1, hint: "이 시간 이상 화면이 정지하면 프리즈로 판정" },
+  ]},
+  { group: "⑤ 장면별 GPT 분석", fields: [
+    { key: "analyze_model", label: "분석 모델", type: "select",
+      options: ["gpt-4o-mini", "gpt-4o"], def: "gpt-4o-mini" },
+    { key: "analyze_workers", label: "동시 처리 수", type: "number",
+      def: 4, step: 1, min: 1, max: 8, hint: "동시에 보낼 GPT 요청 수" },
+  ]},
+];
+const ALL_FIELDS = SETTING_GROUPS.flatMap(g => g.fields);
+
+function getSettings() {
+  const defaults = Object.fromEntries(ALL_FIELDS.map(f => [f.key, f.def]));
+  try {
+    return { ...defaults, ...JSON.parse(localStorage.getItem("pipelineSettings") || "{}") };
+  } catch (_) { return defaults; }
+}
+
+function renderSettings() {
+  const cur = getSettings();
+  $("cfgBody").innerHTML = SETTING_GROUPS.map(g => `
+    <div class="grp">${g.group}</div>
+    <div class="opts">${g.fields.map(f => `
+      <label title="${f.hint || ""}">
+        <span class="k">${f.label}</span>
+        ${f.type === "select"
+          ? `<select data-key="${f.key}">${f.options.map(o =>
+               `<option value="${o}"${String(cur[f.key]) === o ? " selected" : ""}>${o}</option>`).join("")}</select>`
+          : `<input data-key="${f.key}" type="number" value="${cur[f.key]}"
+               ${f.step != null ? `step="${f.step}"` : ""} ${f.min != null ? `min="${f.min}"` : ""} ${f.max != null ? `max="${f.max}"` : ""}>`}
+      </label>`).join("")}
+    </div>`).join("");
+}
+
+$("cfgBtn").addEventListener("click", () => { renderSettings(); $("cfgModal").hidden = false; });
+$("cfgClose").addEventListener("click", () => { $("cfgModal").hidden = true; });
+$("cfgModal").addEventListener("click", e => { if (e.target === $("cfgModal")) $("cfgModal").hidden = true; });
+$("cfgReset").addEventListener("click", () => { localStorage.removeItem("pipelineSettings"); renderSettings(); });
+$("cfgSave").addEventListener("click", () => {
+  const values = {};
+  $("cfgBody").querySelectorAll("[data-key]").forEach(el => { values[el.dataset.key] = el.value; });
+  localStorage.setItem("pipelineSettings", JSON.stringify(values));
+  $("cfgModal").hidden = true;
+});
+
+/* ── 전체 진행바 ─────────────────────────── */
+function updateProgress(steps, overall) {
+  let total = 0;
+  for (const s of steps) {
+    if (s.status === "done" || s.status === "not_implemented") total += 1;
+    else if (s.status === "running") total += (s.progress || 0) / 100;
+  }
+  let pct = Math.round(total / steps.length * 100);
+  if (overall === "done") pct = 100;
+  $("gpfill").style.width = pct + "%";
+  $("gptxt").textContent = pct + "%";
+}
+
+/* 타임코드 시계 */
+setInterval(() => {
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  const f = Math.floor(d.getMilliseconds() / 40); // 25fps 흉내
+  $("clock").textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}:${p(f)}`;
+}, 40);
+
+/* 단계 목록 렌더 */
+function renderSteps(steps) {
+  $("steps").innerHTML = steps.map((s, i) => `
+    <div class="step ${s.status}">
+      <div class="no">${String(i + 1).padStart(2, "0")}</div>
+      <div>
+        <div class="name">${s.label}</div>
+        ${s.message ? `<div class="msg">${s.message}</div>` : ""}
+      </div>
+      <div class="state"><span>${STATE_LABEL[s.status] || s.status}</span><span class="lamp"></span></div>
+    </div>`).join("");
+}
+renderSteps(STEP_DEFS.map(([key, label], i) =>
+  ({ key, label: `${"①②③④⑤⑥"[i]} ${label}`, status: "pending", message: "" })));
+
+/* 파일 선택 */
+const deck = $("deck");
+deck.addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", e => pickFile(e.target.files[0]));
+deck.addEventListener("dragover", e => { e.preventDefault(); deck.classList.add("dragover"); });
+deck.addEventListener("dragleave", () => deck.classList.remove("dragover"));
+deck.addEventListener("drop", e => {
+  e.preventDefault();
+  deck.classList.remove("dragover");
+  pickFile(e.dataTransfer.files[0]);
+});
+
+function pickFile(file) {
+  if (!file) return;
+  selectedFile = file;
+  $("deckEmpty").style.display = "none";
+  $("deckFile").style.display = "";
+  $("fname").textContent = file.name;
+  $("fsize").textContent = (file.size / 1024 / 1024).toFixed(1) + " MB";
+  $("run").disabled = false;
+  $("jobline").textContent = "준비 완료 — START ANALYSIS를 누르세요";
+}
+
+/* 업로드 & 실행 */
+$("run").addEventListener("click", async () => {
+  if (!selectedFile) return;
+  $("run").disabled = true;
+  $("jobline").textContent = "업로드 중…";
+  const form = new FormData();
+  form.append("file", selectedFile);
+  const settings = getSettings();
+  for (const f of ALL_FIELDS) form.append(f.key, settings[f.key]);
+  try {
+    const res = await fetch("/api/jobs", { method: "POST", body: form });
+    if (!res.ok) throw new Error(await res.text());
+    const { job_id } = await res.json();
+    previewed.clear();
+    $("panels").innerHTML = "";
+    $("outputs").innerHTML = "";
+    $("gpfill").style.width = "0%";
+    $("gptxt").textContent = "0%";
+    $("jobid").textContent = "JOB " + job_id;
+    $("jobline").textContent = "파이프라인 실행 중…";
+    poll(job_id);
+  } catch (err) {
+    $("jobline").textContent = "업로드 실패: " + err.message;
+    $("run").disabled = false;
+  }
+});
+
+/* 진행상황 폴링 */
+function poll(jobId) {
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const res = await fetch("/api/jobs/" + jobId);
+      if (!res.ok) return;
+      const st = await res.json();
+      renderSteps(st.steps);
+      updateProgress(st.steps, st.overall);
+      renderOutputs(jobId, st.outputs);
+      renderPanels(jobId, st);
+      if (st.overall !== "running") {
+        clearInterval(pollTimer);
+        $("run").disabled = false;
+        $("jobline").textContent = st.overall === "done"
+          ? "완료 — 구현된 단계가 모두 끝났습니다"
+          : "오류로 중단되었습니다";
+      }
+    } catch (_) { /* 다음 폴링에서 재시도 */ }
+  }, 1000);
+}
+
+/* ── 단계별 결과 미리보기 패널 ───────────── */
+const previewed = new Set();
+let latestScenes = [];   // 장면 메타데이터 최신본 (⑤ 완료 후 analysis 포함)
+let currentJobId = null;
+
+function renderPanels(jobId, st) {
+  currentJobId = jobId;
+  if (st.scenes) latestScenes = st.scenes;
+  for (const o of st.outputs || []) {
+    if (previewed.has(o.name)) continue;
+    previewed.add(o.name);
+    const url = `/api/jobs/${jobId}/files/${o.name}`;
+    if (o.name === "audio.wav") addAudioPanel(url);
+    else if (o.name === "original.srt") addSrtPanel(url, "② 원본 자막 — ORIGINAL.SRT");
+    else if (o.name === "corrected.srt") addCorrectedPanel(jobId, url);
+    else if (o.name === "metadata.json") addMetadataPanel(jobId, st, url);
+  }
+  if (st.black_segments && !previewed.has("__timeline")) {
+    previewed.add("__timeline");
+    addTimelinePanel(jobId, st.black_segments, st.silence_segments || [],
+      st.clipping_segments || [], st.freeze_segments || []);
+  }
+  if (st.scenes && st.scenes.length && !previewed.has("__scenes")) {
+    previewed.add("__scenes");
+    addScenesPanel(jobId, st.scenes);
+  }
+  if (st.scenes && st.scenes.some(s => "analysis" in s) && !previewed.has("__analysis")) {
+    previewed.add("__analysis");
+    addAnalysisPanel(jobId, st.scenes);
+  }
+}
+
+function addAnalysisPanel(jobId, scenes) {
+  const rows = scenes.map(s => {
+    const a = s.analysis;
+    const time = `${s.start_timecode.split(",")[0]} → ${s.end_timecode.split(",")[0]}`;
+    return `<div class="ana">
+      <img src="/api/jobs/${jobId}/keyframes/${s.keyframe}" loading="lazy" alt="장면 ${s.index}">
+      <div>
+        <div class="ana-head">
+          <span class="sn">SC ${String(s.index).padStart(2, "0")}</span>
+          <span>${time}</span>
+          ${a ? `<span class="mood">${escapeHtml(a.mood)}</span>` : ""}
+        </div>
+        ${a ? `
+          <div class="ana-sum">${escapeHtml(a.summary)}</div>
+          <div class="ana-desc">${escapeHtml(a.visual_description)}</div>
+          <div class="kw">${(a.keywords || []).map(k => `<span>${escapeHtml(k)}</span>`).join("")}</div>`
+        : `<div class="ana-desc">분석 실패 — 이 장면은 건너뛰었습니다</div>`}
+      </div>
+    </div>`;
+  }).join("");
+  const panel = addPanel("⑤ 장면별 GPT 분석 — SCENE ANALYSIS", rows);
+  const ok = scenes.filter(s => s.analysis).length;
+  panel.querySelector(".cnt").textContent = `${ok}/${scenes.length} ANALYZED`;
+  panel.querySelector(".panel-body").style.maxHeight = "520px";
+}
+
+/* 타임라인 스크러버: 4레인(블랙/프리즈/무음/클리핑) 구간 막대 + 휠/마우스 탐색 */
+function addTimelinePanel(jobId, blackSegments, silenceSegments, clippingSegments, freezeSegments) {
+  const panel = addPanel("TIMELINE — 블랙 / 프리즈 / 무음 / 클리핑 / 스크럽", `
+    <div class="tl-wrap">
+      <video src="/api/jobs/${jobId}/video" muted preload="metadata"></video>
+      <div class="tl-readout">
+        <span class="pos">00:00:00.0 / --:--:--</span>
+        <div class="tl-toggles">
+          <span class="hint">표시/숨김(참고용):</span>
+          <button data-type="black" class="on">■ 블랙</button>
+          <button data-type="freeze" class="on">■ 프리즈</button>
+          <button data-type="silence" class="on">■ 무음</button>
+          <button data-type="clip" class="on">■ 클리핑</button>
+        </div>
+      </div>
+      <div class="timeline"><div class="tl-head" style="left:0"></div></div>
+      <div class="tl-chips"></div>
+    </div>`);
+  panel.querySelector(".cnt").textContent =
+    `${blackSegments.length} BLK · ${freezeSegments.length} FRZ · ${silenceSegments.length} SIL · ${clippingSegments.length} CLIP`;
+  panel.querySelector(".panel-body").style.maxHeight = "none";
+
+  const video = panel.querySelector("video");
+  const timeline = panel.querySelector(".timeline");
+  const head = panel.querySelector(".tl-head");
+  const pos = panel.querySelector(".pos");
+  const chips = panel.querySelector(".tl-chips");
+
+  const fmt = sec => {
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
+    const s = (sec % 60).toFixed(1).padStart(4, "0");
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${s}`;
+  };
+  let lastTally = null;
+  const tally = () => {
+    let target = null;
+    for (const fig of document.querySelectorAll("figure.scene")) {
+      const s = parseFloat(fig.dataset.start), e = parseFloat(fig.dataset.end);
+      fig.classList.remove("tally");
+      if (video.currentTime >= s && video.currentTime < e) target = fig;
+    }
+    if (target) {
+      target.classList.add("tally");
+      // 페이지(뷰포트)는 움직이지 않고, 키프레임 패널 내부 스크롤만 보정
+      if (target !== lastTally) {
+        const body = target.closest(".panel-body");
+        if (body) {
+          const bRect = body.getBoundingClientRect();
+          const tRect = target.getBoundingClientRect();
+          if (tRect.top < bRect.top) body.scrollTop += tRect.top - bRect.top;
+          else if (tRect.bottom > bRect.bottom) body.scrollTop += tRect.bottom - bRect.bottom;
+        }
+      }
+    }
+    lastTally = target;
+  };
+  const update = () => {
+    if (!video.duration) return;
+    head.style.left = (video.currentTime / video.duration * 100) + "%";
+    pos.textContent = `${fmt(video.currentTime)} / ${fmt(video.duration)}`;
+    tally();
+  };
+
+  const addBars = (segments, className, label) => {
+    for (const b of segments) {
+      const bar = document.createElement("div");
+      bar.className = className;
+      bar.style.left = (b.start / video.duration * 100) + "%";
+      bar.style.width = (Math.max(b.end - b.start, video.duration / 300) / video.duration * 100) + "%";
+      bar.title = `${label} ${fmt(b.start)} → ${fmt(b.end)}`;
+      timeline.appendChild(bar);
+    }
+  };
+  video.addEventListener("loadedmetadata", () => {
+    addBars(blackSegments, "tl-black", "블랙");
+    addBars(freezeSegments, "tl-freeze", "프리즈");
+    addBars(silenceSegments, "tl-silence", "무음");
+    addBars(clippingSegments, "tl-clip", "클리핑");
+    update();
+  });
+  video.addEventListener("timeupdate", update);
+  video.addEventListener("seeked", update);
+
+  const seekTo = t => {
+    if (!video.duration) return;
+    video.currentTime = Math.min(Math.max(t, 0), video.duration - 0.05);
+    update();
+  };
+  const onWheel = e => {
+    e.preventDefault();
+    seekTo(video.currentTime + (e.deltaY > 0 ? 0.5 : -0.5));
+  };
+  video.addEventListener("wheel", onWheel, { passive: false });
+  timeline.addEventListener("wheel", onWheel, { passive: false });
+  const seekToPointer = e => {
+    const rect = timeline.getBoundingClientRect();
+    seekTo((e.clientX - rect.left) / rect.width * (video.duration || 0));
+  };
+  timeline.addEventListener("click", seekToPointer);
+  timeline.addEventListener("pointermove", seekToPointer); // 마우스 이동만으로 스크럽
+
+  const addChips = (segments, cls) => {
+    for (const b of segments) {
+      const btn = document.createElement("button");
+      if (cls) btn.className = cls;
+      btn.textContent = `■ ${fmt(b.start)} → ${fmt(b.end)}`;
+      btn.addEventListener("click", () => seekTo(b.start));
+      chips.appendChild(btn);
+    }
+  };
+  addChips(blackSegments, "blk");
+  addChips(freezeSegments, "frz");
+  addChips(silenceSegments, "sil");
+  addChips(clippingSegments, "clip");
+  if (!blackSegments.length && !silenceSegments.length && !clippingSegments.length && !freezeSegments.length) {
+    chips.innerHTML = `<span class="none">블랙/프리즈/무음/클리핑 구간이 감지되지 않았습니다</span>`;
+  }
+
+  // 항목별 표시/숨김 토글
+  const wrap = panel.querySelector(".tl-wrap");
+  panel.querySelectorAll(".tl-toggles button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      btn.classList.toggle("on");
+      wrap.classList.toggle("hide-" + btn.dataset.type, !btn.classList.contains("on"));
+    });
+  });
+}
+
+function addScenesPanel(jobId, scenes) {
+  const cards = scenes.map(s => `
+    <figure class="scene" data-index="${s.index}" data-start="${s.start}" data-end="${s.end}">
+      <img src="/api/jobs/${jobId}/keyframes/${s.keyframe}" loading="lazy" alt="장면 ${s.index}">
+      <figcaption>
+        <span class="sn">SC ${String(s.index).padStart(2, "0")}</span>
+        <span>${s.start_timecode.split(",")[0]} → ${s.end_timecode.split(",")[0]}</span>
+      </figcaption>
+    </figure>`).join("");
+  const panel = addPanel("④ 장면 감지 — KEYFRAMES", `<div class="scene-grid">${cards}</div>`);
+  panel.querySelector(".cnt").textContent = scenes.length + " SCENES · 더블클릭: 메타데이터";
+}
+
+/* 썸네일 더블클릭 → 해당 장면 메타데이터 모달 */
+document.addEventListener("dblclick", e => {
+  const fig = e.target.closest("figure.scene");
+  if (fig) openSceneModal(parseInt(fig.dataset.index, 10));
+});
+
+function openSceneModal(index) {
+  const s = latestScenes.find(x => x.index === index);
+  if (!s || !currentJobId) return;
+  $("smTitle").textContent =
+    `SC ${String(s.index).padStart(2, "0")} — ${s.start_timecode.split(",")[0]} → ${s.end_timecode.split(",")[0]}`;
+  const a = s.analysis;
+  $("smBody").innerHTML = `
+    <video class="sm-video" src="/api/jobs/${currentJobId}/video" controls preload="metadata"></video>
+    <div class="sm-bar"><div class="tl-head" style="left:0"></div></div>
+    <div class="sm-bar-hint">
+      <span>장면 구간 ${s.start_timecode.split(",")[0]} → ${s.end_timecode.split(",")[0]}</span>
+      <span>휠/마우스 이동: 구간 내 탐색 · 구간 끝에서 자동 정지</span>
+    </div>
+    ${a ? `
+      <div class="grp">분석 결과</div>
+      <div class="ana-head"><span class="sn">SUMMARY</span>${a.mood ? `<span class="mood">${escapeHtml(a.mood)}</span>` : ""}</div>
+      <div class="ana-sum">${escapeHtml(a.summary)}</div>
+      <div class="ana-desc">${escapeHtml(a.visual_description)}</div>
+      ${a.people && a.people.length ? `<div class="ana-desc">인물: ${escapeHtml(a.people.join(", "))}</div>` : ""}
+      ${a.objects && a.objects.length ? `<div class="ana-desc">사물: ${escapeHtml(a.objects.join(", "))}</div>` : ""}
+      <div class="kw" style="margin-top:8px">${(a.keywords || []).map(k => `<span>${escapeHtml(k)}</span>`).join("")}</div>`
+    : `<div class="ana-desc" style="margin-top:14px">분석 데이터가 아직 없습니다 — ⑤ 단계 완료 후 다시 열어보세요</div>`}
+    ${s.subtitle_text ? `<div class="grp">구간 자막</div><div class="sm-sub">${escapeHtml(s.subtitle_text)}</div>` : ""}
+    <div class="grp">SCENE JSON</div>
+    <pre class="meta-json" style="border:1px solid var(--line); max-height:220px">${escapeHtml(JSON.stringify(s, null, 2))}</pre>`;
+  wireSceneVideo(s);
+  $("sceneModal").hidden = false;
+}
+
+/* 모달 내 비디오: 장면 구간 재생 + 휠/마우스 스크럽 */
+function wireSceneVideo(s) {
+  const video = $("smBody").querySelector(".sm-video");
+  const bar = $("smBody").querySelector(".sm-bar");
+  const head = bar.querySelector(".tl-head");
+  const span = Math.max(s.end - s.start, 0.1);
+
+  const update = () => {
+    const frac = Math.min(Math.max((video.currentTime - s.start) / span, 0), 1);
+    head.style.left = (frac * 100) + "%";
+  };
+  const seekTo = t => {
+    video.currentTime = Math.min(Math.max(t, s.start), s.end - 0.05);
+    update();
+  };
+
+  video.addEventListener("loadedmetadata", () => { video.currentTime = s.start; update(); });
+  video.addEventListener("timeupdate", () => {
+    if (video.currentTime >= s.end && !video.paused) video.pause();  // 구간 끝에서 정지
+    update();
+  });
+  video.addEventListener("seeked", update);
+
+  video.addEventListener("wheel", e => {
+    e.preventDefault();
+    seekTo(video.currentTime + (e.deltaY > 0 ? 0.25 : -0.25));
+  }, { passive: false });
+
+  const seekToPointer = e => {
+    const rect = bar.getBoundingClientRect();
+    seekTo(s.start + (e.clientX - rect.left) / rect.width * span);
+  };
+  bar.addEventListener("click", seekToPointer);
+  bar.addEventListener("pointermove", seekToPointer);
+}
+
+$("smClose").addEventListener("click", () => { $("sceneModal").hidden = true; });
+$("sceneModal").addEventListener("click", e => { if (e.target === $("sceneModal")) $("sceneModal").hidden = true; });
+
+function addPanel(title, bodyHtml, bodyClass = "") {
+  const div = document.createElement("div");
+  div.className = "panel";
+  div.innerHTML = `
+    <div class="panel-head"><span>${title}</span><span class="cnt"></span></div>
+    <div class="panel-body ${bodyClass}">${bodyHtml}</div>`;
+  $("panels").appendChild(div);
+  return div;
+}
+
+function addAudioPanel(url) {
+  addPanel("① 추출된 오디오 — AUDIO.WAV", `<audio controls preload="metadata" src="${url}"></audio>`, "pad");
+}
+
+async function addSrtPanel(url, title) {
+  const panel = addPanel(title, `<div class="cue"><span class="t">--:--</span><span>불러오는 중…</span></div>`);
+  try {
+    const text = await (await fetch(url)).text();
+    const cues = parseSrt(text);
+    panel.querySelector(".cnt").textContent = cues.length + " CUES";
+    panel.querySelector(".panel-body").innerHTML = cues.map(c => `
+      <div class="cue"><span class="t">${c.time}</span><span>${escapeHtml(c.text)}</span></div>`).join("");
+  } catch (_) {
+    panel.querySelector(".panel-body").innerHTML = `<div class="cue"><span class="t">ERR</span><span>자막을 불러오지 못했습니다</span></div>`;
+  }
+}
+
+/* 교정 자막: 원본과 비교해 바뀐 줄을 강조 표시 */
+async function addCorrectedPanel(jobId, url) {
+  const panel = addPanel("③ 교정 자막 — CORRECTED.SRT",
+    `<div class="cue"><span class="t">--:--</span><span>불러오는 중…</span></div>`);
+  try {
+    const [corrText, origText] = await Promise.all([
+      fetch(url).then(r => r.text()),
+      fetch(`/api/jobs/${jobId}/files/original.srt`).then(r => r.text()),
+    ]);
+    const cues = parseSrt(corrText);
+    const orig = parseSrt(origText);
+    let changed = 0;
+    panel.querySelector(".panel-body").innerHTML = cues.map((c, i) => {
+      const was = orig[i] && orig[i].text !== c.text ? orig[i].text : null;
+      if (was) changed++;
+      return `<div class="cue${was ? " chg" : ""}">
+        <span class="t">${c.time}</span>
+        <span>${escapeHtml(c.text)}${was ? `<div class="was">${escapeHtml(was)}</div>` : ""}</span>
+      </div>`;
+    }).join("");
+    panel.querySelector(".cnt").textContent = `${changed} CHANGED / ${cues.length} CUES`;
+  } catch (_) {
+    panel.querySelector(".panel-body").innerHTML =
+      `<div class="cue"><span class="t">ERR</span><span>자막을 불러오지 못했습니다</span></div>`;
+  }
+}
+
+function parseSrt(text) {
+  return text.replace(/\r/g, "").split(/\n\n+/).map(block => {
+    const lines = block.trim().split("\n");
+    if (lines.length < 3) return null;
+    return { time: lines[1].replace(" --> ", " → "), text: lines.slice(2).join(" ") };
+  }).filter(Boolean);
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+}
+
+async function addMetadataPanel(jobId, st, url) {
+  const v = st.video || {};
+  const analyzed = (st.scenes || []).filter(s => s.analysis).length;
+  const cells = [
+    ["DURATION", v.duration != null ? v.duration + "s" : "—"],
+    ["RESOLUTION", v.resolution || "—"],
+    ["FPS", v.fps != null ? v.fps : "—"],
+    ["CODEC", v.codec || "—"],
+    ["SUBTITLE CUES", st.subtitle_count != null ? st.subtitle_count : "—"],
+    ["SCENES", (st.scenes || []).length],
+    ["ANALYZED", analyzed],
+    ["FILE", v.filename || "—"],
+  ].map(([k, val]) => `<div class="meta-cell"><div class="k">${k}</div><div class="v">${escapeHtml(String(val))}</div></div>`).join("");
+  const panel = addPanel("⑥ 메타데이터 통합 — METADATA.JSON",
+    `<div class="meta-grid">${cells}</div><pre class="meta-json">metadata.json 불러오는 중…</pre>`);
+  panel.querySelector(".panel-body").style.maxHeight = "none";
+  try {
+    const meta = await (await fetch(url)).json();
+    panel.querySelector(".meta-json").textContent = JSON.stringify(meta, null, 2);
+  } catch (_) {
+    panel.querySelector(".meta-json").textContent = "metadata.json을 불러오지 못했습니다";
+  }
+}
+
+function renderOutputs(jobId, outputs) {
+  $("outputs").innerHTML = (outputs || []).map(o => `
+    <a class="chip" href="/api/jobs/${jobId}/files/${o.name}" download>
+      ${o.name}<span class="dl">↓ ${o.label}</span>
+    </a>`).join("");
+}
+</script>
+</body>
+</html>

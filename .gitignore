@@ -1,0 +1,23 @@
+# 비밀 키
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# 파이프라인 결과물 (영상·오디오·키프레임 등 대용량)
+outputs/
+
+# 입력 영상 파일
+*.mp4
+*.mov
+*.mkv
+*.avi
+
+# Playwright 검증 아티팩트
+.playwright-mcp/
+
+# OS
+Thumbs.db
+.DS_Store
